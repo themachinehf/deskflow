@@ -703,9 +703,6 @@ UINT MSWindowsKeyState::mapKeyToVirtualKey(KeyID key) const
   if (key == kKeyNone) {
     return 0;
   }
-  if (key == kKeyAltGr) {
-    return VK_RMENU;
-  }
   KeyToVKMap::const_iterator i = m_keyToVKMap.find(key);
   if (i == m_keyToVKMap.end()) {
     return 0;
