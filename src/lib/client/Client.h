@@ -129,6 +129,12 @@ public:
   //! Get the retry delay in seconds for the current retry attempt.
   double getRetryDelay() const;
 
+  //! Get the current retry count (for hybrid backoff state)
+  int getRetryCount() const
+  {
+    return m_retryCount;
+  }
+
   //@}
 
   // IScreen overrides

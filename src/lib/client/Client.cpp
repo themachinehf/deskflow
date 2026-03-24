@@ -409,6 +409,8 @@ void Client::setupScreen()
 {
   assert(m_server == nullptr);
 
+  // No artificial delays here - just object creation and event handler registration.
+  // This is the hot path for key confirmation and screen setup.
   m_ready = false;
   m_server = new ServerProxy(this, m_stream, m_events);
   m_events->addHandler(EventTypes::ScreenShapeChanged, getEventTarget(), [this](const auto &) {

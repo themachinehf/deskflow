@@ -12,6 +12,7 @@
 #include "net/NetworkAddress.h"
 
 #include <QList>
+#include <functional>
 
 namespace deskflow {
 class Screen;
@@ -69,6 +70,12 @@ public:
     return m_client;
   }
 
+  //! Set a callback for retry countdown updates (seconds remaining)
+  void setRetryCountdownCallback(std::function<void(int)> callback)
+  {
+    m_retryCountdownCallback = callback;
+  }
+
   //
   // Static functions
   //
@@ -82,6 +89,7 @@ private:
   ISocketFactory *getSocketFactory() const;
   NetworkAddress &getCurrentServerAddress();
   void tryNextServer();
+  void onRetryCountdownTick();
 
   bool m_suspended = false;
   Client *m_client = nullptr;
@@ -89,4 +97,7 @@ private:
   QList<NetworkAddress> m_serverAddresses;
   size_t m_currentServerIndex = 0;
   size_t m_lastServerAddressIndex = 0;
+  EventQueueTimer *m_retryCountdownTimer = nullptr;
+  int m_retryCountdown = 0;
+  std::function<void(int)> m_retryCountdownCallback;
 };

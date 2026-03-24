@@ -180,7 +180,7 @@ void StatusBar::setSecurityLevel(const QString &securityLevel)
 void StatusBar::setRetryCountdown(int seconds)
 {
   if (seconds > 0) {
-    m_lblStatus->setText(tr("%1 will retry in %2s...").arg(kAppName).arg(seconds));
+    m_lblStatus->setText(tr("Waiting to reconnect in %1 seconds...").arg(seconds));
   } else {
     m_lblStatus->setText(tr("%1 will retry in a moment...").arg(kAppName));
   }

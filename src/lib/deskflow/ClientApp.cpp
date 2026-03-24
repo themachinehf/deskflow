@@ -44,6 +44,7 @@
 #endif
 
 #include <memory>
+#include <functional>
 
 constexpr static auto s_retryTime = 1.0;
 
@@ -164,10 +165,56 @@ void ClientApp::handleClientRestart(const Event &, EventQueueTimer *timer)
 
 void ClientApp::scheduleClientRestart(double retryTime)
 {
-  // install a timer and handler to retry later
-  LOG_DEBUG("retry in %.0f seconds", retryTime);
-  EventQueueTimer *timer = getEvents()->newOneShotTimer(retryTime, nullptr);
-  getEvents()->addHandler(EventTypes::Timer, timer, [this, timer](const auto &e) { handleClientRestart(e, timer); });
+  // Stop any existing countdown timer
+  if (m_retryCountdownTimer != nullptr) {
+    getEvents()->removeHandler(EventTypes::Timer, m_retryCountdownTimer);
+    getEvents()->deleteTimer(m_retryCountdownTimer);
+    m_retryCountdownTimer = nullptr;
+  }
+
+  // Set up countdown that fires every second
+  m_retryCountdown = static_cast<int>(retryTime);
+  LOG_DEBUG("client will retry in %d seconds", m_retryCountdown);
+
+  // Notify UI of initial countdown value
+  if (m_retryCountdownCallback) {
+    m_retryCountdownCallback(m_retryCountdown);
+  }
+
+  // Install a 1-second repeating timer for countdown updates
+  m_retryCountdownTimer = getEvents()->newOneShotTimer(1.0, nullptr);
+  getEvents()->addHandler(EventTypes::Timer, m_retryCountdownTimer, [this](const auto &) { onRetryCountdownTick(); });
+
+  // Also install the actual retry timer for when the delay expires
+  EventQueueTimer *retryTimer = getEvents()->newOneShotTimer(retryTime, nullptr);
+  getEvents()->addHandler(EventTypes::Timer, retryTimer, [this, retryTimer](const auto &e) {
+    // Clean up countdown timer first
+    if (m_retryCountdownTimer != nullptr) {
+      getEvents()->removeHandler(EventTypes::Timer, m_retryCountdownTimer);
+      getEvents()->deleteTimer(m_retryCountdownTimer);
+      m_retryCountdownTimer = nullptr;
+    }
+    // Notify UI that retry is about to happen
+    if (m_retryCountdownCallback) {
+      m_retryCountdownCallback(0);
+    }
+    handleClientRestart(e, retryTimer);
+  });
+}
+
+void ClientApp::onRetryCountdownTick()
+{
+  if (m_retryCountdown > 0) {
+    m_retryCountdown--;
+    if (m_retryCountdownCallback) {
+      m_retryCountdownCallback(m_retryCountdown);
+    }
+    // Reschedule the countdown timer if we still have time left
+    if (m_retryCountdown > 0) {
+      m_retryCountdownTimer = getEvents()->newOneShotTimer(1.0, nullptr);
+      getEvents()->addHandler(EventTypes::Timer, m_retryCountdownTimer, [this](const auto &) { onRetryCountdownTick(); });
+    }
+  }
 }
 
 void ClientApp::handleClientConnected()
@@ -176,6 +223,15 @@ void ClientApp::handleClientConnected()
   // Reset server index on successful connection
   m_currentServerIndex = 0;
   m_lastServerAddressIndex = 0;
+  // Clear any pending retry countdown
+  if (m_retryCountdownTimer != nullptr) {
+    getEvents()->removeHandler(EventTypes::Timer, m_retryCountdownTimer);
+    getEvents()->deleteTimer(m_retryCountdownTimer);
+    m_retryCountdownTimer = nullptr;
+  }
+  if (m_retryCountdownCallback) {
+    m_retryCountdownCallback(0);
+  }
 }
 
 void ClientApp::handleClientFailed(const Event &e)
@@ -266,6 +322,16 @@ void ClientApp::closeClient(Client *client)
   getEvents()->removeHandler(ClientConnectionRefused, client);
   getEvents()->removeHandler(ClientDisconnected, client);
   delete client;
+
+  // Clear any pending retry countdown
+  if (m_retryCountdownTimer != nullptr) {
+    getEvents()->removeHandler(EventTypes::Timer, m_retryCountdownTimer);
+    getEvents()->deleteTimer(m_retryCountdownTimer);
+    m_retryCountdownTimer = nullptr;
+  }
+  if (m_retryCountdownCallback) {
+    m_retryCountdownCallback(0);
+  }
 }
 
 bool ClientApp::startClient()
